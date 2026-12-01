@@ -57,7 +57,7 @@ services:
       HUB_GATEWAY_KEY_ID: ${HUB_GATEWAY_KEY_ID:-hub-gw-1}
       HUB_ADS_SERVICE_PUBLIC_KEY_FILE: /run/secrets/ads_service_jwks
       MEMORY_API_URL: ${MEMORY_API_URL:-}
-      ANALYTICS_SCHEDULE_ENABLED: ${ANALYTICS_SCHEDULE_ENABLED:-false}
+      ANALYTICS_SCHEDULE_ENABLED: ${ANALYTICS_SCHEDULE_ENABLED:-true}
       # Sign-in allow-list. Required: empty would let any Firebase user sign in.
       HUB_ALLOWED_EMAILS: ${HUB_ALLOWED_EMAILS:?set HUB_ALLOWED_EMAILS (comma separated)}
       HUB_OPERATOR_EMAILS: ${HUB_OPERATOR_EMAILS:?set HUB_OPERATOR_EMAILS}
