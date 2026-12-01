@@ -38,8 +38,12 @@
 		-Server
 	}
 
+	# handle blocks are mutually exclusive and evaluated in order: this one must come first
+	# (a bare `respond` is ordered after `handle` and would never run).
 	@internal path /v1/internal/* /dev/* /v1/.internal/*
-	respond @internal 404
+	handle @internal {
+		respond 404
+	}
 
 	@hub path /v1/* /health /ready
 	handle @hub {
