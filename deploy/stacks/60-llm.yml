@@ -44,6 +44,13 @@ services:
       - redis_url
     cap_drop:
       - ALL
+    # The image entrypoint chowns the data volume then drops to the app user.
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - FOWNER
+      - DAC_OVERRIDE
     security_opt:
       - no-new-privileges:true
     stop_grace_period: 90s
