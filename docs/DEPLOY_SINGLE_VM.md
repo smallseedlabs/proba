@@ -91,7 +91,7 @@ docker compose -f deploy/edge/compose.yml up -d
 
 ## 7. Migrations (backup first)
 
-Migration jobs run automatically with their stack (`hub-migrate`, `memory-migrate`, `audit-migrate`, `context-migrate`, `ads-migrate`). They are forward-only SQL; **take a backup before every deploy that includes a new migration**:
+Migration jobs run automatically with their stack (`hub-migrate`, `memory-migrate`, `audit-migrate`, `context-migrate`; Ads applies its own migrations at boot, check `ads.schema_migrations`). They are forward-only SQL; **take a backup before every deploy that includes a new migration**:
 
 ```bash
 ./deploy/scripts/backup.sh --filter label=proba.backup.role=postgres --output /var/backups/proba/$(date +%Y%m%d-%H%M)
@@ -103,7 +103,7 @@ Migrations in this release:
 |---|---|---|---|
 | proba-hub | `023_paid_actions_drop_goal_fk` | drops FK so `paid_actions` can be written for pre-allocated goal ids | orphan `paid_actions` rows are possible by design |
 | proba-memory | `0010_platform_knowledge` | `platform_knowledge` table (sourced, dated platform facts) | memory-api upserts the seed (`2026-12-01.1`) on boot |
-| ad-domain | `003_spend_tracking` | spend tracking tables used by the caps | run with the `ads-migrate` job before `ads` starts |
+| ad-domain | `003_spend_tracking` | spend tracking tables used by the caps | applied by the `ads` container at start |
 
 Restore path: `docs/BACKUP_RESTORE.md`. Rollback of an image: `deploy/scripts/rollback.sh`.
 
