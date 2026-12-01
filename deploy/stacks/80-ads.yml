@@ -70,6 +70,8 @@ services:
       DATABASE_SCHEMA: ads
       LOG_LEVEL: ${LOG_LEVEL:-info}
       # migrate-cli loads the full production config, so it needs the same required settings as ads.
+      AUDIT_PUBLISHER: redis
+      REDIS_URL_FILE: /run/secrets/redis_url
       GATEWAY_SERVICE_PUBLIC_KEY_FILE: /run/secrets/gateway_jwks
       ADS_MAX_DAILY_BUDGET: ${ADS_MAX_DAILY_BUDGET:?set ADS_MAX_DAILY_BUDGET}
       ADS_MAX_DAILY_BUDGET_CURRENCY: ${ADS_MAX_DAILY_BUDGET_CURRENCY:?set ADS_MAX_DAILY_BUDGET_CURRENCY}
@@ -81,6 +83,7 @@ services:
     secrets:
       - gateway_jwks
       - ads_database_url
+      - redis_url
     deploy:
       mode: replicated-job
       restart_policy:
