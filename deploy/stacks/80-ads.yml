@@ -69,9 +69,17 @@ services:
       DATABASE_URL_FILE: /run/secrets/ads_database_url
       DATABASE_SCHEMA: ads
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # migrate-cli loads the full production config, so it needs the same required settings as ads.
+      GATEWAY_SERVICE_PUBLIC_KEY_FILE: /run/secrets/gateway_jwks
+      ADS_MAX_DAILY_BUDGET: ${ADS_MAX_DAILY_BUDGET:?set ADS_MAX_DAILY_BUDGET}
+      ADS_MAX_DAILY_BUDGET_CURRENCY: ${ADS_MAX_DAILY_BUDGET_CURRENCY:?set ADS_MAX_DAILY_BUDGET_CURRENCY}
+      ADS_MAX_MONTHLY_SPEND: ${ADS_MAX_MONTHLY_SPEND:?set ADS_MAX_MONTHLY_SPEND}
+      ADS_GOAL_LIFETIME_CAP: ${ADS_GOAL_LIFETIME_CAP:?set ADS_GOAL_LIFETIME_CAP}
+      ADS_GOAL_DAILY_CAP: ${ADS_GOAL_DAILY_CAP:?set ADS_GOAL_DAILY_CAP}
     networks:
       - proba-network
     secrets:
+      - gateway_jwks
       - ads_database_url
     deploy:
       mode: replicated-job
