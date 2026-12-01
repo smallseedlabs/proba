@@ -57,13 +57,13 @@ services:
       HUB_GATEWAY_KEY_ID: ${HUB_GATEWAY_KEY_ID:-hub-gw-1}
       HUB_ADS_SERVICE_PUBLIC_KEY_FILE: /run/secrets/ads_service_jwks
       MEMORY_API_URL: ${MEMORY_API_URL:-}
-      ANALYTICS_SCHEDULE_ENABLED: ${ANALYTICS_SCHEDULE_ENABLED:-false}
+      ANALYTICS_SCHEDULE_ENABLED: ${ANALYTICS_SCHEDULE_ENABLED:-true}
       # Sign-in allow-list. Required: empty would let any Firebase user sign in.
       HUB_ALLOWED_EMAILS: ${HUB_ALLOWED_EMAILS:?set HUB_ALLOWED_EMAILS (comma separated)}
       HUB_OPERATOR_EMAILS: ${HUB_OPERATOR_EMAILS:?set HUB_OPERATOR_EMAILS}
       HUB_BILLING_CURRENCY: ${HUB_BILLING_CURRENCY:-USD}
       # Platform connections (Meta). Redirect URI must match the Meta app exactly.
-      HUB_CONNECTIONS_KEY_FILE: /run/secrets/hub_connections_key
+      HUB_CONNECTIONS_KEY_FILE: /run/proba/keys/hub-connections.key
       HUB_META_CLIENT_ID_FILE: /run/secrets/hub_meta_client_id
       HUB_META_CLIENT_SECRET_FILE: /run/secrets/hub_meta_client_secret
       HUB_META_REDIRECT_URI: ${PUBLIC_HUB_URL:?set PUBLIC_HUB_URL}/marketing/meta/callback
@@ -91,7 +91,6 @@ services:
       - hub_assertion_public_jwks
       - context_service_public_jwks
       - ads_service_jwks
-      - hub_connections_key
       - hub_meta_client_id
       - hub_meta_client_secret
     volumes:
@@ -102,6 +101,11 @@ services:
       - type: bind
         source: ${PROBA_KEYS_DIR:?set PROBA_KEYS_DIR}/hub-gateway.private.pem
         target: /run/proba/keys/hub-gateway.private.pem
+        read_only: true
+      # Hub refuses a group/other-readable key, and Docker secrets mount 0444: bind-mount a 0600 file.
+      - type: bind
+        source: ${PROBA_KEYS_DIR:?set PROBA_KEYS_DIR}/hub-connections.key
+        target: /run/proba/keys/hub-connections.key
         read_only: true
     healthcheck:
       test:
@@ -351,8 +355,6 @@ secrets:
   context_postgres_password:
     external: true
   ads_service_jwks:
-    external: true
-  hub_connections_key:
     external: true
   hub_meta_client_id:
     external: true

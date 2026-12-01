@@ -11,6 +11,7 @@ services:
     environment:
       PROBA_DOMAIN: ${PROBA_DOMAIN:?set PROBA_DOMAIN}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
+      PORTAL_DOMAIN: ${PORTAL_DOMAIN:-portal.smallseedlabs.com}
     ports:
       - "80:80"
       - "443:443"
