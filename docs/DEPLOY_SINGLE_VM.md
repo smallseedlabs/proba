@@ -123,6 +123,8 @@ Restore path: `docs/BACKUP_RESTORE.md`. Rollback of an image: `deploy/scripts/ro
 2. Facebook Login -> Settings -> **Valid OAuth Redirect URIs**: `https://proba.smallseedlabs.com/marketing/meta/callback` (must equal `HUB_META_REDIRECT_URI` exactly; Hub derives it from `PUBLIC_HUB_URL`).
 3. App Domains: `proba.smallseedlabs.com`.
 4. Switch the app from Development to **Live**. Without Live mode other users hit subcode 1885183; for your own testing, add yourself as app admin/tester.
+Reddit developer app (if Reddit is enabled): redirect URI `https://proba.smallseedlabs.com/marketing/reddit/callback` (must equal `HUB_REDDIT_REDIRECT_URI` exactly).
+
 5. Advanced access to `ads_management` / `ads_read` may need Meta App Review. Until approved, only app roles can authorize.
 
 ## 10. Known limits of this deploy
