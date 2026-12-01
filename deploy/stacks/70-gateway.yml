@@ -1,5 +1,6 @@
-# Optional gateway (proba-llm-gateway@b66ae7d, evaluator in-process on POST /v1/runs).
-# Hub main does not call this process. Ads URL is empty (fail closed). RESEARCH_HTTP_FETCH is false.
+# Gateway (proba-llm-gateway, evaluator in-process on POST /v1/runs). Hub calls it when GATEWAY_URL is set
+# (20-app.yml). It calls llm (60-llm.yml) for models, context for retrieval, ads (80-ads.yml) for verbs.
+# Required in the real path: deploy llm and ads too. RESEARCH_HTTP_FETCH is off unless you opt in.
 # Page generation / gVisor are not in this stack.
 # Do not `docker stack deploy` from an agent. No live model or ad requests.
 #
@@ -42,7 +43,7 @@ services:
       CONTEXT_BRIDGE_URL: ${CONTEXT_BRIDGE_URL:-http://context:3500}
       CONTEXT_ALLOWED_HOSTS: ${CONTEXT_ALLOWED_HOSTS:-context}
       CONTEXT_MAX_BUDGET_TOKENS: ${CONTEXT_MAX_BUDGET_TOKENS:-4000}
-      ADS_DOMAIN_URL: ${ADS_DOMAIN_URL:-}
+      ADS_DOMAIN_URL: ${ADS_DOMAIN_URL:-http://ads:3800}
       ADS_DOMAIN_ALLOWED_HOSTS: ${ADS_DOMAIN_ALLOWED_HOSTS:-ads}
       ADS_TOKEN_AUDIENCE: ${ADS_TOKEN_AUDIENCE:-proba-ads}
       AUDIT_PUBLISHER: redis
@@ -52,7 +53,8 @@ services:
       AUDIT_CONTENT_MASK_PII: "true"
       RUN_STORE_DIR: /app/data/runs
       RESEARCH_STORE_DIR: /app/data/research
-      RESEARCH_HTTP_FETCH: "false"
+      RESEARCH_HTTP_FETCH: ${GATEWAY_RESEARCH_HTTP_FETCH:-false}
+      MEMORY_API_URL: ${MEMORY_API_URL:-}
       ANALYTICS_STORE_DIR: /app/data/analytics
     secrets:
       - hub_service_jwks

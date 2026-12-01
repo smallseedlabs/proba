@@ -1,0 +1,52 @@
+# Edge TLS + routing for a single-VM deploy. Caddy gets and renews the Let's Encrypt certificate
+# for the domain automatically (needs ports 80 and 443 reachable from the internet and the DNS A
+# record pointing at this VM). Same origin for UI and API, so PUBLIC_HUB_URL == CORS_ORIGIN.
+#
+#   /v1/internal/*, /dev/*  -> never public (404)
+#   /v1/*, /health, /ready   -> hub:3000 (REST + SSE, hub health)
+#   /privacy, /data-deletion -> static pages in /srv/site (edit contact details first)
+#   everything else          -> web:8080 (SPA, incl. /marketing/<provider>/callback)
+{
+	email {$ACME_EMAIL}
+}
+
+{$PROBA_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	@internal path /v1/internal/* /dev/* /v1/.internal/*
+	respond @internal 404
+
+	@hub path /v1/* /health /ready
+	handle @hub {
+		# flush_interval -1 keeps server-sent events streaming
+		reverse_proxy hub:3000 {
+			flush_interval -1
+			transport http {
+				read_timeout 15m
+			}
+		}
+	}
+
+	handle /privacy {
+		rewrite * /privacy.html
+		root * /srv/site
+		file_server
+	}
+
+	handle /data-deletion {
+		rewrite * /data-deletion.html
+		root * /srv/site
+		file_server
+	}
+
+	handle {
+		reverse_proxy web:8080
+	}
+}

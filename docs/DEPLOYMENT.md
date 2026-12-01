@@ -1,5 +1,7 @@
 # Swarm rollout and rollback (prepared artifacts)
 
+> Single-VM path with Caddy auto-TLS, the real brain path and the migrations/smoke/Meta checklists: [DEPLOY_SINGLE_VM.md](DEPLOY_SINGLE_VM.md). The notes below are the generic Swarm reference.
+
 Independent **configuration hardening**, not a production deployment. Nothing in this repository inits Swarm, joins a node, changes DNS, or talks to a live model, ads provider, or paid resource.
 
 Local compose in [`local/`](../local) is unchanged and is **not** this production overlay.
