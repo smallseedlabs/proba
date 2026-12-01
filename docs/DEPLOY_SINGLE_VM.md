@@ -1,0 +1,133 @@
+# Single-VM deploy runbook (cloud-agnostic)
+
+Target: one Linux VM running Docker (single-node Swarm) with Caddy in front for automatic HTTPS at **https://proba.smallseedlabs.com**. Works the same on GCP Compute Engine, Hetzner Cloud, or any VM. Nothing here is run by an agent: every command is for the operator.
+
+Last verified against the mains in [IMAGE_PROVENANCE.md](../deploy/IMAGE_PROVENANCE.md) (1 Dec 2026).
+
+## 0. What runs where
+
+```
+Internet :80/:443 -> Caddy (deploy/edge, compose) -> hub:3000   (/v1/*, /health, /ready)
+                                                  -> web:8080   (everything else, incl. /marketing/<provider>/callback)
+                                                  -> static /privacy, /data-deletion
+overlay network `proba-network` (swarm stacks, no published ports):
+  data (postgres, redis, clickhouse, anchor-db) · app (hub, web, context) · audit · memory
+  llm · gateway · ads (+ ads-postgres) · portal (optional)
+Real brain path: hub -> gateway -> llm (model) / context / ads -> Meta & Reddit via hub's connection broker.
+```
+
+## 1. VM sizing and provider notes
+
+Size for **16 GB RAM / 4+ vCPU / 80+ GB disk** (Postgres x4, ClickHouse, Redis, ~15 Node services). 8 GB is too tight. Ubuntu 24.04 LTS.
+
+| | GCP (Compute Engine) | Hetzner Cloud |
+|---|---|---|
+| Machine | `e2-standard-4` (4 vCPU/16 GB), London `europe-west2` or Mumbai `asia-south1`; ~USD 126/mo on demand | `CX43` (8 vCPU/16 GB/160 GB), Falkenstein/Helsinki; about EUR 16.5/mo incl. IPv4, excl. VAT |
+| Disk | 100 GB `pd-balanced` | included (local NVMe) |
+| Static IP | reserve a **static external IP** (otherwise it changes on stop) | primary IPv4 is stable; keep it |
+| Firewall | VPC firewall rule: allow tcp:80, tcp:443 from 0.0.0.0/0; tcp:22 from your IP only | Cloud Firewall: same three rules |
+| Credits | New Free Trial billing account: USD 300 for 90 days, only if you were never a paying Google Cloud/Maps/Firebase customer and never took the trial. Upgrading to a paid billing account keeps unused credit until day 90 and ends the trial. If you neither upgrade nor spend it, the trial account is closed at 90 days or when the USD 300 is gone | none; pay as you go |
+| India card | Card is verified with an RBI e-mandate and a temporary INR 2 or INR 50 hold (refunded). Automatic charges above INR 15,000 need your OTP, so keep an eye on bank SMS or pay manually if a bill is large | normal card/PayPal; some accounts get an ID check |
+
+Both: enable automatic security updates, create a non-root sudo user, SSH keys only.
+
+## 2. DNS (Cloudflare)
+
+Create an **A record** `proba` -> VM public IPv4 with the cloud set to **DNS only (grey)** at least until Caddy has its certificate (then you may switch to proxied with SSL mode Full (strict)). Caddy obtains the certificate with the HTTP challenge, so ports 80 and 443 must be open and the record must resolve before you start it.
+
+## 3. Prepare the VM
+
+```bash
+# Docker
+curl -fsSL https://get.docker.com | sudo sh && sudo usermod -aG docker "$USER"   # re-login
+docker swarm init --advertise-addr <VM_PRIVATE_IP>            # single node, manager
+docker node update --label-add proba.keys=true --label-add proba.gateway=true --label-add proba.llm=true self
+
+# Keys directory: five private PEMs, chmod 600, uid 1001 (Hub/Gateway refuse looser modes)
+sudo mkdir -p /etc/proba/keys && sudo chown 1001:1001 /etc/proba/keys && sudo chmod 700 /etc/proba/keys
+```
+
+Generate five Ed25519/RSA key pairs (the repos' `scripts/generate-service-keypair` helpers produce the PEM plus a JWKS; use them) and put the **private** PEMs here, mode 0600, owner 1001:
+
+| File in `/etc/proba/keys` | Public JWKS becomes secret |
+|---|---|
+| `hub-assertion.private.pem` | `hub_assertion_public_jwks` |
+| `hub-gateway.private.pem` | `hub_service_jwks` |
+| `context-service.private.pem` | `context_service_public_jwks` |
+| `gateway-llm.private.pem` | (public JWKS goes to the llm stack config) |
+| `ads-service.private.pem` | `ads_service_jwks` |
+
+`gateway_jwks` (used by Ads to verify the gateway) is the public JWKS of the key the gateway signs Ads calls with; follow the repos' key docs for the exact key.
+
+## 4. Build images (on the VM or a build machine)
+
+Clone each repo at the SHA in [IMAGE_PROVENANCE.md](../deploy/IMAGE_PROVENANCE.md) and run the `docker build` lines there. Then:
+
+```bash
+export REGISTRY=local VERSION=2026-12-01      # or push to your own registry; any consistent tag
+```
+
+## 5. Secrets and environment
+
+1. Copy `deploy/operator.example.env` to an **untracked** `operator.env` (mode 600) and fill the blanks (Firebase ids, `HUB_ALLOWED_EMAILS`, `HUB_OPERATOR_EMAILS`, spend backstops, LLM/embedder settings). `ADS_*` spend backstops have no defaults: Ads refuses to start without them.
+2. Create Docker secrets from files in a mode-700 directory (names in `deploy/scripts/create-secrets.example.sh`; run it dry first). Values you must provide yourself: Postgres/Redis/ClickHouse passwords (URL-safe hex), `jwt_secret`, `hub_connections_key` (32 random bytes, the key that encrypts stored platform tokens), `hub_meta_client_id`, `hub_meta_client_secret` (from the Meta app), `llm_api_key`, `ads_database_url`, `redis_url`, the five JWKS files.
+3. `set -a; . ./operator.env; set +a`
+
+Never paste secret values into chat, tickets or git. **Reset the Meta app secret that was exposed earlier** and use the new one here.
+
+## 6. Deploy order
+
+```bash
+./deploy/scripts/validate.sh                       # static checks
+./deploy/scripts/rollout.sh --stacks data,app,audit,memory,llm,gateway,ads   # prints commands (dry run)
+```
+
+Apply on the VM (operator): `docker stack deploy -c deploy/stacks/<file> proba-<alias>` in the order data -> app -> audit -> memory -> llm -> gateway -> ads (portal optional). Wait for each `*-migrate` job to finish (`docker service ls`, `docker service logs proba-app_hub-migrate`). Then start the edge:
+
+```bash
+export PROBA_DOMAIN=proba.smallseedlabs.com ACME_EMAIL=<your email>
+docker compose -f deploy/edge/compose.yml up -d
+```
+
+## 7. Migrations (backup first)
+
+Migration jobs run automatically with their stack (`hub-migrate`, `memory-migrate`, `audit-migrate`, `context-migrate`, `ads-migrate`). They are forward-only SQL; **take a backup before every deploy that includes a new migration**:
+
+```bash
+./deploy/scripts/backup.sh --filter label=proba.backup.role=postgres --output /var/backups/proba/$(date +%Y%m%d-%H%M)
+```
+
+Migrations in this release:
+
+| Service | Migration | What it does | Watch for |
+|---|---|---|---|
+| proba-hub | `023_paid_actions_drop_goal_fk` | drops FK so `paid_actions` can be written for pre-allocated goal ids | orphan `paid_actions` rows are possible by design |
+| proba-memory | `0010_platform_knowledge` | `platform_knowledge` table (sourced, dated platform facts) | memory-api upserts the seed (`2026-12-01.1`) on boot |
+| ad-domain | `003_spend_tracking` | spend tracking tables used by the caps | run with the `ads-migrate` job before `ads` starts |
+
+Restore path: `docs/BACKUP_RESTORE.md`. Rollback of an image: `deploy/scripts/rollback.sh`.
+
+## 8. Smoke checklist (read-only first, no spend)
+
+1. `BASE_URL=https://proba.smallseedlabs.com ./deploy/scripts/smoke.sh` (GET only: HTTPS, UI, callback route, hub health/ready, privacy/data-deletion pages, `/v1/internal` and `/dev` not public).
+2. `docker service ls` shows every service `1/1` (web `2/2`), no restart loops.
+3. Hub logs: gateway enabled, context bridge on, multi-tenant on. Gateway `/ready` and Ads `/health` green (`readiness-check.sh` from the VM).
+4. Sign in with an allow-listed email via the UI. A non-listed email must be refused.
+5. Marketing -> Connect Meta: Facebook consent opens, returns to `/marketing/meta/callback`, ad account listed. Then Connect Reddit if configured.
+6. Create a tiny test goal with a small total budget. Approve. Confirm the campaign is created **PAUSED**, the minimums shown come from the platform API (Reddit may show a provisional note), and Ads spend/caps show in the audit trail.
+7. Only after you review it: activate that one campaign and pause/cap-check it immediately. Do not leave it running unattended.
+
+## 9. Meta app cutover (do in the Meta developer console)
+
+1. App Settings -> Basic: **Privacy Policy URL** `https://proba.smallseedlabs.com/privacy`, **User data deletion** instructions URL `https://proba.smallseedlabs.com/data-deletion`. These pages ship as drafts in `deploy/edge/site/`; replace the bracketed contact details first.
+2. Facebook Login -> Settings -> **Valid OAuth Redirect URIs**: `https://proba.smallseedlabs.com/marketing/meta/callback` (must equal `HUB_META_REDIRECT_URI` exactly; Hub derives it from `PUBLIC_HUB_URL`).
+3. App Domains: `proba.smallseedlabs.com`.
+4. Switch the app from Development to **Live**. Without Live mode other users hit subcode 1885183; for your own testing, add yourself as app admin/tester.
+5. Advanced access to `ads_management` / `ads_read` may need Meta App Review. Until approved, only app roles can authorize.
+
+## 10. Known limits of this deploy
+
+- Single VM, single node: no HA. Back up the Postgres volumes and keep an off-VM copy.
+- Under `HUB_MULTI_TENANT=true` the goal reservation, context bridge, brain and connection workspaces are per user. Creative assets, audit workspace and some read routes are still one shared workspace (scoped by `user_id`). Treat the first production use as owner-only (enforced by `HUB_ALLOWED_EMAILS`).
+- `gateway` research fetch (`GATEWAY_RESEARCH_HTTP_FETCH`) is off by default; without it the brain cannot look up minimums via web and will use `provisional_try_on_launch` for Reddit.
+- Images are built by hand; there is no registry pipeline yet.

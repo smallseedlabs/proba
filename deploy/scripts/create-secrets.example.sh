@@ -10,7 +10,7 @@ set -euo pipefail
 
 APPLY=0
 SECRETS_DIR="${SECRETS_DIR:-}"
-NAMES='postgres_password redis_password jwt_secret clickhouse_password clickhouse_consumer_password clickhouse_api_password clickhouse_migrator_password anchor_hmac_key anchor_db_password context_postgres_password memory_postgres_password ads_postgres_password ads_database_url redis_url hub_assertion_public_jwks context_service_public_jwks hub_service_jwks gateway_jwks llm_api_key'
+NAMES='postgres_password redis_password jwt_secret clickhouse_password clickhouse_consumer_password clickhouse_api_password clickhouse_migrator_password anchor_hmac_key anchor_db_password context_postgres_password memory_postgres_password ads_postgres_password ads_database_url redis_url hub_assertion_public_jwks context_service_public_jwks hub_service_jwks gateway_jwks llm_api_key ads_service_jwks hub_connections_key hub_meta_client_id hub_meta_client_secret'
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -31,7 +31,8 @@ info "Would create external Docker secrets from $SECRETS_DIR (names only):"
 for n in $NAMES; do
   info "  docker secret create $n $SECRETS_DIR/$n"
 done
-info "Private PEMs are bind-mounted from PROBA_KEYS_DIR (chmod 600), not docker secrets."
+info "Private PEMs are bind-mounted from PROBA_KEYS_DIR (chmod 600), not docker secrets:"
+info "  hub-assertion, hub-gateway, context-service, gateway-llm, ads-service (.private.pem)"
 
 if [ "$APPLY" != 1 ]; then
   info "dry-run complete"

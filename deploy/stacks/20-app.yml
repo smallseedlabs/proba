@@ -2,15 +2,16 @@
 # refuses to start without CONTEXT_BRIDGE_URL, so context is not optional in this stack.
 # Do not `docker stack deploy` from an agent. Operator-only.
 #
-# Hub main has no GATEWAY_URL / GATEWAY_ENABLED. BRAIN_PROVIDER is mock. This is not a
-# Hub → gateway → LLM → Ads path. Sibling Hub stack.yml on hub main is missing the
-# context-bridge requirement added later; this file follows current Hub process guards.
+# Brain: GATEWAY_URL points Hub at the gateway (70-gateway.yml), which calls llm (60-llm.yml) and
+# ads (80-ads.yml). With GATEWAY_URL set Hub uses the gateway brain, not the mock brain, and is
+# fail-closed if the gateway is unreachable. HUB_MULTI_TENANT=true gives every user a ws_<userId>
+# workspace (proba-hub >= 6160d37 + the tenant-workspace fix).
 #
 # Private PEM keys cannot use Docker secrets: Hub requires chmod 600 (not 0444). Bind-mount
 # ${PROBA_KEYS_DIR} files onto nodes labeled proba.keys=true.
 #
-# PUBLIC_HUB_URL is what the browser calls. It is not overlay DNS and has no default host
-# (including no smallseedlabs.com).
+# PUBLIC_HUB_URL is what the browser calls (https://proba.smallseedlabs.com behind deploy/edge Caddy,
+# same origin as the web UI). It is not overlay DNS.
 version: "3.8"
 
 services:
@@ -49,7 +50,28 @@ services:
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:?set FIREBASE_PROJECT_ID}
       CORS_ORIGIN: ${CORS_ORIGIN:?set CORS_ORIGIN}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      BRAIN_PROVIDER: mock
+      HUB_MULTI_TENANT: ${HUB_MULTI_TENANT:-true}
+      GATEWAY_URL: ${GATEWAY_URL:-http://gateway:3700}
+      GATEWAY_TIMEOUT_MS: ${GATEWAY_TIMEOUT_MS:-900000}
+      HUB_GATEWAY_PRIVATE_KEY_FILE: /run/proba/keys/hub-gateway.private.pem
+      HUB_GATEWAY_KEY_ID: ${HUB_GATEWAY_KEY_ID:-hub-gw-1}
+      HUB_ADS_SERVICE_PUBLIC_KEY_FILE: /run/secrets/ads_service_jwks
+      MEMORY_API_URL: ${MEMORY_API_URL:-}
+      ANALYTICS_SCHEDULE_ENABLED: ${ANALYTICS_SCHEDULE_ENABLED:-false}
+      # Sign-in allow-list. Required: empty would let any Firebase user sign in.
+      HUB_ALLOWED_EMAILS: ${HUB_ALLOWED_EMAILS:?set HUB_ALLOWED_EMAILS (comma separated)}
+      HUB_OPERATOR_EMAILS: ${HUB_OPERATOR_EMAILS:?set HUB_OPERATOR_EMAILS}
+      HUB_BILLING_CURRENCY: ${HUB_BILLING_CURRENCY:-USD}
+      # Platform connections (Meta). Redirect URI must match the Meta app exactly.
+      HUB_CONNECTIONS_KEY_FILE: /run/secrets/hub_connections_key
+      HUB_META_CLIENT_ID_FILE: /run/secrets/hub_meta_client_id
+      HUB_META_CLIENT_SECRET_FILE: /run/secrets/hub_meta_client_secret
+      HUB_META_REDIRECT_URI: ${PUBLIC_HUB_URL:?set PUBLIC_HUB_URL}/marketing/meta/callback
+      # Reddit (optional): create secrets hub_reddit_client_id / hub_reddit_client_secret, add them
+      # to `secrets:` below and uncomment. See docs/DEPLOY_SINGLE_VM.md.
+      # HUB_REDDIT_CLIENT_ID_FILE: /run/secrets/hub_reddit_client_id
+      # HUB_REDDIT_CLIENT_SECRET_FILE: /run/secrets/hub_reddit_client_secret
+      # HUB_REDDIT_REDIRECT_URI: ${PUBLIC_HUB_URL}/marketing/reddit/callback
       AUDIT_ENABLED: "true"
       AUDIT_RELAY_ENABLED: "true"
       AUDIT_WORKSPACE_ID: ${AUDIT_WORKSPACE_ID:-seedbed}
@@ -68,10 +90,18 @@ services:
       - jwt_secret
       - hub_assertion_public_jwks
       - context_service_public_jwks
+      - ads_service_jwks
+      - hub_connections_key
+      - hub_meta_client_id
+      - hub_meta_client_secret
     volumes:
       - type: bind
         source: ${PROBA_KEYS_DIR:?set PROBA_KEYS_DIR}/hub-assertion.private.pem
         target: /run/proba/keys/hub-assertion.private.pem
+        read_only: true
+      - type: bind
+        source: ${PROBA_KEYS_DIR:?set PROBA_KEYS_DIR}/hub-gateway.private.pem
+        target: /run/proba/keys/hub-gateway.private.pem
         read_only: true
     healthcheck:
       test:
@@ -319,6 +349,14 @@ secrets:
   context_service_public_jwks:
     external: true
   context_postgres_password:
+    external: true
+  ads_service_jwks:
+    external: true
+  hub_connections_key:
+    external: true
+  hub_meta_client_id:
+    external: true
+  hub_meta_client_secret:
     external: true
 
 configs:

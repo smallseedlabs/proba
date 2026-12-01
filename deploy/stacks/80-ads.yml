@@ -1,9 +1,12 @@
-# Optional Ads domain (ad-domain@2fbdcff). Sibling compose starts Postgres+Redis only;
-# this stack adds the process itself, unconfigured (Reddit off). Not Hub → gateway → Ads E2E.
-# Do not `docker stack deploy` from an agent. Do not enable REDDIT_ADS_ENABLED here.
+# Ads domain (ad-domain). Called by the gateway (ADS_DOMAIN_URL=http://ads:3800); gets provider tokens
+# from Hub's connection broker (CONNECTION_BROKER_URL=http://hub:3000) with its own signed token.
+# Do not `docker stack deploy` from an agent. Do not enable REDDIT_ADS_ENABLED without a Reddit app.
 #
-# landingPageUrl is a request argument only. There is no default destination URL and none
-# is smallseedlabs.com. Page creation and gVisor sandbox are not part of this stack.
+# Production refuses to start without hard spend backstops. They have NO defaults here on purpose:
+# the operator chooses them (ADS_MAX_DAILY_BUDGET, ADS_MAX_MONTHLY_SPEND, ADS_GOAL_LIFETIME_CAP,
+# ADS_GOAL_DAILY_CAP). These are account/goal-level limits, not per-cell rules.
+#
+# landingPageUrl is a request argument only. There is no default destination URL.
 #
 # Isolated Postgres (schema ads). Do not point DATABASE_URL at Hub/Context/Memory databases.
 version: "3.8"
@@ -58,6 +61,29 @@ services:
           cpus: "0.1"
           memory: 128M
 
+  ads-migrate:
+    image: ${REGISTRY:-ghcr.io/smallseedlabs}/ad-domain:${VERSION:-latest}
+    command: ["node", "dist/db/migrate-cli.js"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL_FILE: /run/secrets/ads_database_url
+      DATABASE_SCHEMA: ads
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    networks:
+      - proba-network
+    secrets:
+      - ads_database_url
+    deploy:
+      mode: replicated-job
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+
   ads:
     image: ${REGISTRY:-ghcr.io/smallseedlabs}/ad-domain:${VERSION:-latest}
     environment:
@@ -75,12 +101,29 @@ services:
       REDIS_URL_FILE: /run/secrets/redis_url
       AUDIT_CONTENT_ENABLED: "false"
       AUDIT_CONTENT_MASK_PII: "true"
+      CONNECTION_BROKER_URL: ${CONNECTION_BROKER_URL:-http://hub:3000}
+      CONNECTION_BROKER_ALLOWED_HOSTS: ${CONNECTION_BROKER_ALLOWED_HOSTS:-hub}
+      ADS_SERVICE_PRIVATE_KEY_FILE: /run/proba/keys/ads-service.private.pem
+      ADS_SERVICE_KEY_ID: ${ADS_SERVICE_KEY_ID:-ads-svc-1}
+      ADS_MAX_DAILY_BUDGET: ${ADS_MAX_DAILY_BUDGET:?set ADS_MAX_DAILY_BUDGET}
+      ADS_MAX_DAILY_BUDGET_CURRENCY: ${ADS_MAX_DAILY_BUDGET_CURRENCY:?set ADS_MAX_DAILY_BUDGET_CURRENCY}
+      ADS_MAX_MONTHLY_SPEND: ${ADS_MAX_MONTHLY_SPEND:?set ADS_MAX_MONTHLY_SPEND}
+      ADS_GOAL_LIFETIME_CAP: ${ADS_GOAL_LIFETIME_CAP:?set ADS_GOAL_LIFETIME_CAP}
+      ADS_GOAL_DAILY_CAP: ${ADS_GOAL_DAILY_CAP:?set ADS_GOAL_DAILY_CAP}
+      ADS_METRICS_SYNC_ENABLED: ${ADS_METRICS_SYNC_ENABLED:-true}
+      REDDIT_ADS_ENABLED: ${REDDIT_ADS_ENABLED:-false}
+      REDDIT_TOKEN_SOURCE: broker
     networks:
       - proba-network
     secrets:
       - gateway_jwks
       - ads_database_url
       - redis_url
+    volumes:
+      - type: bind
+        source: ${PROBA_KEYS_DIR:?set PROBA_KEYS_DIR}/ads-service.private.pem
+        target: /run/proba/keys/ads-service.private.pem
+        read_only: true
     healthcheck:
       test:
         [
@@ -97,6 +140,9 @@ services:
     deploy:
       replicas: 1
       endpoint_mode: vip
+      placement:
+        constraints:
+          - node.labels.proba.keys == true
       labels:
         proba.component: ads
       update_config:
