@@ -70,7 +70,7 @@ export REGISTRY=local VERSION=2026-12-01      # or push to your own registry; an
 ## 5. Secrets and environment
 
 1. Copy `deploy/operator.example.env` to an **untracked** `operator.env` (mode 600) and fill the blanks (Firebase ids, `HUB_ALLOWED_EMAILS`, `HUB_OPERATOR_EMAILS`, spend backstops, LLM/embedder settings). `ADS_*` spend backstops have no defaults: Ads refuses to start without them.
-2. Create Docker secrets from files in a mode-700 directory (names in `deploy/scripts/create-secrets.example.sh`; run it dry first). Values you must provide yourself: Postgres/Redis/ClickHouse passwords (URL-safe hex), `jwt_secret`, `hub_connections_key` (32 random bytes, the key that encrypts stored platform tokens), `hub_meta_client_id`, `hub_meta_client_secret` (from the Meta app), `llm_api_key`, `ads_database_url`, `redis_url`, the five JWKS files.
+2. Create Docker secrets from files in a mode-700 directory (names in `deploy/scripts/create-secrets.example.sh`; run it dry first). Values you must provide yourself: Postgres/Redis/ClickHouse passwords (URL-safe hex), `jwt_secret`, `hub-connections.key` (32 random bytes hex, bind-mounted from `/etc/proba/keys` mode 0600 uid 1001, NOT a Docker secret: the hub refuses a 0444 secret file; it encrypts stored platform tokens), `hub_meta_client_id`, `hub_meta_client_secret` (from the Meta app), `llm_api_key`, `ads_database_url`, `redis_url`, the five JWKS files.
 3. `set -a; . ./operator.env; set +a`
 
 Never paste secret values into chat, tickets or git. **Reset the Meta app secret that was exposed earlier** and use the new one here.
@@ -82,7 +82,7 @@ Never paste secret values into chat, tickets or git. **Reset the Meta app secret
 ./deploy/scripts/rollout.sh --stacks data,app,audit,memory,llm,gateway,ads   # prints commands (dry run)
 ```
 
-Apply on the VM (operator): `docker stack deploy -c deploy/stacks/<file> proba-<alias>` in the order data -> app -> audit -> memory -> llm -> gateway -> ads (portal optional). Wait for each `*-migrate` job to finish (`docker service ls`, `docker service logs proba-app_hub-migrate`). Then start the edge:
+Apply on the VM (operator): `docker stack deploy -c deploy/stacks/<file> proba-<alias>` in the order data -> app -> audit -> memory -> llm -> gateway -> ads -> portal (`50-portal.yml`, served at https://portal.smallseedlabs.com; needs its own DNS A record and a Firebase Authorized domain; only `AUDIT_API_ALLOWED_EMAILS` may sign in). Wait for each `*-migrate` job to finish (`docker service ls`, `docker service logs proba-app_hub-migrate`). Then start the edge:
 
 ```bash
 export PROBA_DOMAIN=proba.smallseedlabs.com ACME_EMAIL=<your email>

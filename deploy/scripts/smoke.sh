@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Read-only smoke checks against a deployed single-VM stack. Makes GET requests only:
 # no sign-in, no ads, no spend. Needs curl.
-#   BASE_URL=https://proba.smallseedlabs.com ./deploy/scripts/smoke.sh
+#   BASE_URL=https://proba.smallseedlabs.com PORTAL_URL=https://portal.smallseedlabs.com ./deploy/scripts/smoke.sh
 set -euo pipefail
 BASE_URL="${BASE_URL:-}"
 [ -n "$BASE_URL" ] || { echo "set BASE_URL (e.g. https://proba.smallseedlabs.com)" >&2; exit 2; }
@@ -21,4 +21,10 @@ check "data deletion page"          "$BASE_URL/data-deletion"                   
 check "internal API not public"     "$BASE_URL/v1/internal/authorize"              404
 check "dev login not public"        "$BASE_URL/dev/login"                          404
 check "API requires sign-in"        "$BASE_URL/v1/auth/me"                         401
+PORTAL_URL="${PORTAL_URL:-}"
+if [ -n "$PORTAL_URL" ]; then
+  PORTAL_URL="${PORTAL_URL%/}"
+  check "portal UI"                 "$PORTAL_URL/"                                 200
+  check "portal audit API gated"    "$PORTAL_URL/api/v1/events"                    401
+fi
 [ "$fail" = 0 ] && echo "smoke passed (read-only; service-level checks are in docs/DEPLOY_SINGLE_VM.md)" || { echo "smoke FAILED"; exit 1; }

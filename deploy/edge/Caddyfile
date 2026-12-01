@@ -10,6 +10,24 @@
 	email {$ACME_EMAIL}
 }
 
+# Audit Portal on its own host. Browser API calls go to /api/* on the same host (audit-api, prefix
+# stripped), so no CORS is needed. Sign-in is Firebase; audit-api only admits AUDIT_API_ALLOWED_EMAILS.
+{$PORTAL_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+	handle_path /api/* {
+		reverse_proxy audit-api:3100
+	}
+	handle {
+		reverse_proxy portal:8080
+	}
+}
+
 {$PROBA_DOMAIN} {
 	encode zstd gzip
 
