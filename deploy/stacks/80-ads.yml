@@ -61,30 +61,52 @@ services:
           cpus: "0.1"
           memory: 128M
 
+  # migrate-cli loads the full production config: keep this environment identical to `ads` below.
   ads-migrate:
     image: ${REGISTRY:-ghcr.io/smallseedlabs}/ad-domain:${VERSION:-latest}
     command: ["node", "dist/db/migrate-cli.js"]
     environment:
       NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3800"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      CALLER_ISSUERS: ${ADS_CALLER_ISSUERS:-proba-gateway}
+      CALLER_SUBJECTS: ${ADS_CALLER_SUBJECTS:-gateway}
+      GATEWAY_SERVICE_PUBLIC_KEY_FILE: /run/secrets/gateway_jwks
       DATABASE_URL_FILE: /run/secrets/ads_database_url
       DATABASE_SCHEMA: ads
-      LOG_LEVEL: ${LOG_LEVEL:-info}
-      # migrate-cli loads the full production config, so it needs the same required settings as ads.
       AUDIT_PUBLISHER: redis
+      AUDIT_STREAM: ${AUDIT_STREAM:-proba.audit.events}
       REDIS_URL_FILE: /run/secrets/redis_url
-      GATEWAY_SERVICE_PUBLIC_KEY_FILE: /run/secrets/gateway_jwks
+      AUDIT_CONTENT_ENABLED: "false"
+      AUDIT_CONTENT_MASK_PII: "true"
+      CONNECTION_BROKER_URL: ${CONNECTION_BROKER_URL:-http://hub:3000}
+      CONNECTION_BROKER_ALLOWED_HOSTS: ${CONNECTION_BROKER_ALLOWED_HOSTS:-hub}
+      ADS_SERVICE_PRIVATE_KEY_FILE: /run/proba/keys/ads-service.private.pem
+      ADS_SERVICE_KEY_ID: ${ADS_SERVICE_KEY_ID:-ads-svc-1}
       ADS_MAX_DAILY_BUDGET: ${ADS_MAX_DAILY_BUDGET:?set ADS_MAX_DAILY_BUDGET}
       ADS_MAX_DAILY_BUDGET_CURRENCY: ${ADS_MAX_DAILY_BUDGET_CURRENCY:?set ADS_MAX_DAILY_BUDGET_CURRENCY}
       ADS_MAX_MONTHLY_SPEND: ${ADS_MAX_MONTHLY_SPEND:?set ADS_MAX_MONTHLY_SPEND}
       ADS_GOAL_LIFETIME_CAP: ${ADS_GOAL_LIFETIME_CAP:?set ADS_GOAL_LIFETIME_CAP}
       ADS_GOAL_DAILY_CAP: ${ADS_GOAL_DAILY_CAP:?set ADS_GOAL_DAILY_CAP}
+      ADS_METRICS_SYNC_ENABLED: ${ADS_METRICS_SYNC_ENABLED:-true}
+      REDDIT_ADS_ENABLED: ${REDDIT_ADS_ENABLED:-false}
+      REDDIT_TOKEN_SOURCE: broker
     networks:
       - proba-network
     secrets:
       - gateway_jwks
       - ads_database_url
       - redis_url
+    volumes:
+      - type: bind
+        source: ${PROBA_KEYS_DIR:?set PROBA_KEYS_DIR}/ads-service.private.pem
+        target: /run/proba/keys/ads-service.private.pem
+        read_only: true
     deploy:
+      placement:
+        constraints:
+          - node.labels.proba.keys == true
       mode: replicated-job
       restart_policy:
         condition: on-failure
