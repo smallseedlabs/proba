@@ -1,6 +1,10 @@
 # Gateway (proba-llm-gateway, evaluator in-process on POST /v1/runs). Hub calls it when GATEWAY_URL is set
 # (20-app.yml). It calls llm (60-llm.yml) for models, context for retrieval, ads (80-ads.yml) for verbs.
-# Required in the real path: deploy llm and ads too. RESEARCH_HTTP_FETCH is off unless you opt in.
+# Required in the real path: deploy llm and ads too. RESEARCH_HTTP_FETCH is ON by default in this
+# production stack: every draft/campaign needs source-backed research of the user's own landing URL,
+# and without it research.gather fails closed (research_unconfigured) so no ad can be drafted.
+# The fetch stays SSRF-guarded in the gateway (public http(s) only, no redirects, no credentials,
+# size/time caps). Set GATEWAY_RESEARCH_HTTP_FETCH=false in operator.env to opt out.
 # Page generation / gVisor are not in this stack.
 # Do not `docker stack deploy` from an agent. No live model or ad requests.
 #
@@ -53,7 +57,7 @@ services:
       AUDIT_CONTENT_MASK_PII: "true"
       RUN_STORE_DIR: /app/data/runs
       RESEARCH_STORE_DIR: /app/data/research
-      RESEARCH_HTTP_FETCH: ${GATEWAY_RESEARCH_HTTP_FETCH:-false}
+      RESEARCH_HTTP_FETCH: ${GATEWAY_RESEARCH_HTTP_FETCH:-true}
       MEMORY_API_URL: ${MEMORY_API_URL:-}
       ANALYTICS_STORE_DIR: /app/data/analytics
     secrets:

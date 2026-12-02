@@ -131,5 +131,5 @@ Reddit developer app (if Reddit is enabled): redirect URI `https://proba.smallse
 
 - Single VM, single node: no HA. Back up the Postgres volumes and keep an off-VM copy.
 - Under `HUB_MULTI_TENANT=true` the goal reservation, context bridge, brain and connection workspaces are per user. Creative assets, audit workspace and some read routes are still one shared workspace (scoped by `user_id`). Treat the first production use as owner-only (enforced by `HUB_ALLOWED_EMAILS`).
-- `gateway` research fetch (`GATEWAY_RESEARCH_HTTP_FETCH`) is off by default; without it the brain cannot look up minimums via web and will use `provisional_try_on_launch` for Reddit.
+- `gateway` research fetch (`GATEWAY_RESEARCH_HTTP_FETCH`) is **on** by default in `70-gateway.yml`. Drafts and campaigns require accepted source-backed research of the user's landing URL; with it off, `research.gather` fails closed and one-click goals stall before the draft card. The fetch is SSRF-guarded (public http(s) only, no redirects, no credentials, size/time caps). Set it to `false` in operator.env only to opt out deliberately.
 - Images are built by hand; there is no registry pipeline yet.

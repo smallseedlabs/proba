@@ -11,7 +11,7 @@ Hardening in `deploy/` follows the **process contracts** on sibling mains (2026-
 - ClickHouse: admin password only on `audit-migrate`; runtime uses `proba_consumer` / `proba_api`.
 - Audit anchors live in **anchor-db**, not ClickHouse (matches proba-audit `apps` profile).
 - Hub `BRAIN_PROVIDER=mock`. Paid DeepSeek stays on optional `proba-llm`, not in Hub.
-- Gateway `ADS_DOMAIN_URL` empty (fail closed). `RESEARCH_HTTP_FETCH=false`. `GATEWAY_MAX_COST_USD` unset (not `$2`).
+- Gateway `ADS_DOMAIN_URL` empty (fail closed). `RESEARCH_HTTP_FETCH=false` in local compose; the production stack (`70-gateway.yml`) defaults it to `true` because drafting requires source-backed research (fetch is SSRF-guarded: public http(s) only, no redirects/credentials, size/time caps). `GATEWAY_MAX_COST_USD` unset (not `$2`).
 - Ads UnconfiguredProvider. `landingPageUrl` is a request field; **no default**, including no `smallseedlabs.com`.
 - `update_config.failure_action: rollback` and resource limits on long-running services.
 - Context cache is Redis (`deploy/config/context.production.yaml`).
