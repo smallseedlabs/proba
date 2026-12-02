@@ -234,7 +234,7 @@ Postgres on 55437) from `origin/main` snapshots, and points the Hub at the gatew
 ```
 
 * **Safe by default.** `REDDIT_ADS_ENABLED=false` (ads answers `provider_unconfigured`, nothing reaches Reddit), `RESEARCH_HTTP_FETCH=false`,
-  `ADS_RESEARCH_ACCEPTANCE_MODE=closed`, `ANALYTICS_SCHEDULE_ENABLED=false`. No model is reachable: proba-llm is a separate `llm` profile
+  `ADS_RESEARCH_ACCEPTANCE_MODE=closed` (local only; production defaults to `gateway_attested`), `ANALYTICS_SCHEDULE_ENABLED=false`. No model is reachable: proba-llm is a separate `llm` profile
   that `--agents` never starts, so every gateway model call fails closed.
 * **Keys.** `up.sh` generates two more Ed25519 pairs under `local/keys/` once: `hub-gateway-service` (Hub -> gateway, kid `hub-gw-1`) and
   `gateway-llm` (kid `gateway-llm-1`). The gateway signs **both** its proba-llm tokens and its ads tokens with `gateway-llm` (audiences

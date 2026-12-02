@@ -237,6 +237,19 @@ export function checkStackDoc(doc, opts = {}) {
     }
 
     const env = envMap(service);
+    
+    if (name === 'ads') {
+      const mode = env.ADS_RESEARCH_ACCEPTANCE_MODE;
+      if (mode) {
+        const modeMatch = String(mode).match(/\$\{ADS_RESEARCH_ACCEPTANCE_MODE:-([^}]+)\}/);
+        const defaultValue = modeMatch ? modeMatch[1] : (mode.includes('${') ? null : mode);
+        if (defaultValue && (defaultValue === 'closed' || defaultValue === 'shape')) {
+          violations.push(
+            prefix(`${loc}: ADS_RESEARCH_ACCEPTANCE_MODE production default must not be '${defaultValue}' (use gateway_attested)`)
+          );
+        }
+      }
+    }
     for (const key of FORBIDDEN_KEYS) {
       if (key in env && String(env[key] ?? '').trim() !== '') {
         violations.push(prefix(`${loc}: ${key} is local-only and refused in production`));
