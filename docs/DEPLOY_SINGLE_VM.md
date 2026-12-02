@@ -43,21 +43,56 @@ curl -fsSL https://get.docker.com | sudo sh && sudo usermod -aG docker "$USER"  
 docker swarm init --advertise-addr <VM_PRIVATE_IP>            # single node, manager
 docker node update --label-add proba.keys=true --label-add proba.gateway=true --label-add proba.llm=true self
 
-# Keys directory: five private PEMs, chmod 600, uid 1001 (Hub/Gateway refuse looser modes)
+# Keys directory: private PEMs, chmod 600, uid 1001 (Hub/Gateway refuse looser modes)
 sudo mkdir -p /etc/proba/keys && sudo chown 1001:1001 /etc/proba/keys && sudo chmod 700 /etc/proba/keys
 ```
 
-Generate five Ed25519/RSA key pairs (the repos' `scripts/generate-service-keypair` helpers produce the PEM plus a JWKS; use them) and put the **private** PEMs here, mode 0600, owner 1001:
+Generate Ed25519/RSA key pairs (the repos' `scripts/generate-service-keypair` helpers produce the PEM plus a JWKS; use them) and put the **private** PEMs here, mode 0600, owner 1001:
 
 | File in `/etc/proba/keys` | Public JWKS becomes secret |
 |---|---|
 | `hub-assertion.private.pem` | `hub_assertion_public_jwks` |
 | `hub-gateway.private.pem` | `hub_service_jwks` |
-| `context-service.private.pem` | `context_service_public_jwks` |
+| `context-service.private.pem` | `context_service_public_jwks` (also receives gateway-memory public JWK below) |
 | `gateway-llm.private.pem` | (public JWKS goes to the llm stack config) |
+| `gateway-memory.private.pem` | public JWK appended to `context_service_public_jwks` (kid `gateway-memory-1`) |
 | `ads-service.private.pem` | `ads_service_jwks` |
 
 `gateway_jwks` (used by Ads to verify the gateway) is the public JWKS of the key the gateway signs Ads calls with; follow the repos' key docs for the exact key.
+
+### Gateway → memory-api service key (EdDSA)
+
+Production gateway (proba-llm-gateway) signs memory-api calls with an Ed25519 service JWT (`iss=proba-context`, `aud=proba-memory`, `sub=context-reader`). memory-api verifies that JWT against `CONTEXT_SERVICE_PUBLIC_KEY_FILE` (Docker secret `context_service_public_jwks`). Do **not** set `MEMORY_API_TOKEN`.
+
+Exact operator steps (idempotent; never prints private key material):
+
+```bash
+# 1) Ensure SECRETS_DIR holds the existing context JWKS (already used to create the docker secret).
+export PROBA_KEYS_DIR=/etc/proba/keys
+export SECRETS_DIR=/etc/proba/secret-src   # mode 700; contains context_service_public_jwks
+
+# 2) Generate gateway-memory.private.pem (0600) if missing; append kid gateway-memory-1 to the JWKS.
+node deploy/scripts/generate-gateway-memory-keypair.mjs \
+  --keys-dir "$PROBA_KEYS_DIR" \
+  --jwks "$SECRETS_DIR/context_service_public_jwks"
+# Host paths written/updated:
+#   /etc/proba/keys/gateway-memory.private.pem
+#   /etc/proba/secret-src/context_service_public_jwks  (append-only for kid gateway-memory-1)
+
+sudo chown 1001:1001 "$PROBA_KEYS_DIR/gateway-memory.private.pem"
+sudo chmod 600 "$PROBA_KEYS_DIR/gateway-memory.private.pem"
+
+# 3) Recreate the Swarm secret from the updated JWKS (Swarm secrets are immutable).
+#    Services that mount context_service_public_jwks: hub (20-app), audit-api (30-audit), memory-api (40-memory).
+#    On a single-VM: remove those stacks (or scale down), then:
+docker secret rm context_service_public_jwks
+docker secret create context_service_public_jwks "$SECRETS_DIR/context_service_public_jwks"
+
+# 4) Redeploy memory then gateway (both already on external overlay proba-network).
+#    70-gateway.yml sets MEMORY_API_URL=http://memory-api:3200, KEY_ID=gateway-memory-1,
+#    and bind-mounts gateway-memory.private.pem — no MEMORY_API_TOKEN.
+./deploy/scripts/rollout.sh --stacks memory,gateway   # dry-run; operator --apply on the VM
+```
 
 ## 4. Build images (on the VM or a build machine)
 
@@ -70,7 +105,7 @@ export REGISTRY=local VERSION=2026-12-01      # or push to your own registry; an
 ## 5. Secrets and environment
 
 1. Copy `deploy/operator.example.env` to an **untracked** `operator.env` (mode 600) and fill the blanks (Firebase ids, `HUB_ALLOWED_EMAILS`, `HUB_OPERATOR_EMAILS`, spend backstops, LLM/embedder settings). `ADS_*` spend backstops have no defaults: Ads refuses to start without them.
-2. Create Docker secrets from files in a mode-700 directory (names in `deploy/scripts/create-secrets.example.sh`; run it dry first). Values you must provide yourself: Postgres/Redis/ClickHouse passwords (URL-safe hex), `jwt_secret`, `hub-connections.key` (32 random bytes hex, bind-mounted from `/etc/proba/keys` mode 0600 uid 1001, NOT a Docker secret: the hub refuses a 0444 secret file; it encrypts stored platform tokens), `hub_meta_client_id`, `hub_meta_client_secret` (from the Meta app), `llm_api_key`, `ads_database_url`, `redis_url`, the five JWKS files.
+2. Create Docker secrets from files in a mode-700 directory (names in `deploy/scripts/create-secrets.example.sh`; run it dry first). Values you must provide yourself: Postgres/Redis/ClickHouse passwords (URL-safe hex), `jwt_secret`, `hub-connections.key` (32 random bytes hex, bind-mounted from `/etc/proba/keys` mode 0600 uid 1001, NOT a Docker secret: the hub refuses a 0444 secret file; it encrypts stored platform tokens), `hub_meta_client_id`, `hub_meta_client_secret` (from the Meta app), `llm_api_key`, `ads_database_url`, `redis_url`, the JWKS files (including `context_service_public_jwks` after the gateway-memory append step above).
 3. `set -a; . ./operator.env; set +a`
 
 Never paste secret values into chat, tickets or git. **Reset the Meta app secret that was exposed earlier** and use the new one here.

@@ -9,8 +9,9 @@
 # Do not `docker stack deploy` from an agent. No live model or ad requests.
 #
 # Topology copied from proba-llm-gateway/deploy/stack.yml: replicas 1, local volume,
-# node label proba.gateway=true, stop-first. Gateway private key is chmod 600 bind-mount
-# (Docker secret mode 0444 is refused).
+# node label proba.gateway=true, stop-first. Gateway private keys are chmod 600 bind-mounts
+# (Docker secret mode 0444 is refused): gateway-llm and gateway-memory.
+# memory-api is on the same external overlay `proba-network` (40-memory.yml).
 # Swarm healthcheck probes GET /ready (sibling stack).
 version: "3.8"
 
@@ -27,6 +28,10 @@ services:
       - type: bind
         source: ${PROBA_KEYS_DIR:?set PROBA_KEYS_DIR}/gateway-llm.private.pem
         target: /run/proba/keys/gateway-llm.private.pem
+        read_only: true
+      - type: bind
+        source: ${PROBA_KEYS_DIR:?set PROBA_KEYS_DIR}/gateway-memory.private.pem
+        target: /run/proba/keys/gateway-memory.private.pem
         read_only: true
     working_dir: /app
     environment:
@@ -58,7 +63,11 @@ services:
       RUN_STORE_DIR: /app/data/runs
       RESEARCH_STORE_DIR: /app/data/research
       RESEARCH_HTTP_FETCH: ${GATEWAY_RESEARCH_HTTP_FETCH:-true}
-      MEMORY_API_URL: ${MEMORY_API_URL:-}
+      # Overlay DNS: memory-api on proba-network (40-memory.yml), container port 3200.
+      # EdDSA service JWT (proba-llm-gateway #53); do NOT set MEMORY_API_TOKEN in production.
+      MEMORY_API_URL: ${MEMORY_API_URL:-http://memory-api:3200}
+      MEMORY_API_SERVICE_PRIVATE_KEY_FILE: /run/proba/keys/gateway-memory.private.pem
+      MEMORY_API_SERVICE_KEY_ID: ${MEMORY_API_SERVICE_KEY_ID:-gateway-memory-1}
       ANALYTICS_STORE_DIR: /app/data/analytics
     secrets:
       - hub_service_jwks
