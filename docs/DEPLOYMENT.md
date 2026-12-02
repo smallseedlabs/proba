@@ -23,7 +23,7 @@ Static lint is not a security clearance and not “production-ready”.
 1. A dedicated Swarm the operator already owns. Do **not** `docker swarm init/join` on a shared workstation that runs the local platform.
 2. Node labels: `proba.keys=true` (Hub/context bind-mounted PEMs), and if using the optional paid path `proba.llm=true` / `proba.gateway=true` (exactly one node each).
 3. External Docker secrets listed in `deploy/scripts/create-secrets.example.sh` (dry-run by default).
-4. Private PEMs at `${PROBA_KEYS_DIR}` with **mode 0600**, owner uid **1001**. Docker secrets mount 0444; Hub and Gateway refuse group/other-readable private keys (`proba-hub` `src/auth/assertions/private-key.ts`, `proba-llm-gateway` `src/auth/private-key.ts`).
+4. Private PEMs at `${PROBA_KEYS_DIR}` with **mode 0600**, owner uid **1001** (including `gateway-memory.private.pem` for gateway→memory-api). Docker secrets mount 0444; Hub and Gateway refuse group/other-readable private keys (`proba-hub` `src/auth/assertions/private-key.ts`, `proba-llm-gateway` `src/auth/private-key.ts`). Append the gateway-memory public JWK to secret `context_service_public_jwks` via `deploy/scripts/generate-gateway-memory-keypair.mjs` (see [DEPLOY_SINGLE_VM.md](DEPLOY_SINGLE_VM.md)).
 5. Images built from the SHAs in [IMAGE_PROVENANCE.md](../deploy/IMAGE_PROVENANCE.md) and tagged to match the stack files.
 6. TLS reverse proxy **outside** these stacks. Stacks publish **no ports** (Swarm cannot loopback-bind). `PUBLIC_HUB_URL` / `CORS_ORIGIN` are the browser URLs, not `http://hub:3000`.
 7. Firebase project id and allow-listed admin emails. Empty `FIREBASE_PROJECT_ID` makes Hub sign-in 503; audit-api/memory-api refuse `static` verifiers in production.

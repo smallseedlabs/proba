@@ -28,8 +28,8 @@ CI: `scripts/check-stack-security.mjs` plus negative tests. The local-compose jo
 | `jwt_secret` | Hub refuses missing/dev JWT in production |
 | `FIREBASE_PROJECT_ID`, `AUDIT_API_ADMIN_EMAILS` | Sign-in / audit reads; empty allow-lists allow nobody |
 | `PUBLIC_HUB_URL`, `CORS_ORIGIN` | Browser calls; must be the operator TLS URL |
-| `PROBA_KEYS_DIR` PEMs mode 0600 | Hub assertion private key; gateway LLM private key |
-| Public JWKS secrets | Hub/context/audit/memory/gateway verify |
+| `PROBA_KEYS_DIR` PEMs mode 0600 | Hub assertion private key; gateway LLM + gateway-memory private keys |
+| Public JWKS secrets | Hub/context/audit/memory/gateway verify (`context_service_public_jwks` must include kid `gateway-memory-1` for gateway→memory) |
 | Node labels `proba.keys` (and llm/gateway if used) | Bind mounts and local volumes are node-local |
 | Memory embedder/LLM keys | Optional stack; production refuses hash/scripted |
 | llm `LLM_API_KEY` secret | Optional paid path only |

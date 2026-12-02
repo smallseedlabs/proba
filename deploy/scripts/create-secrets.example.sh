@@ -32,7 +32,10 @@ for n in $NAMES; do
   info "  docker secret create $n $SECRETS_DIR/$n"
 done
 info "Private PEMs are bind-mounted from PROBA_KEYS_DIR (chmod 600), not docker secrets:"
-info "  hub-assertion, hub-gateway, context-service, gateway-llm, ads-service (.private.pem) and hub-connections.key (32 random bytes hex)"
+info "  hub-assertion, hub-gateway, context-service, gateway-llm, gateway-memory, ads-service (.private.pem) and hub-connections.key (32 random bytes hex)"
+info "Gateway→memory Ed25519 (kid gateway-memory-1): run deploy/scripts/generate-gateway-memory-keypair.mjs"
+info "  private: \$PROBA_KEYS_DIR/gateway-memory.private.pem"
+info "  public JWK appended to \$SECRETS_DIR/context_service_public_jwks (memory-api CONTEXT_SERVICE_PUBLIC_KEY_FILE)"
 
 if [ "$APPLY" != 1 ]; then
   info "dry-run complete"
