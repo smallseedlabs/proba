@@ -148,3 +148,38 @@ test('web has no /ready in the contract file', () => {
   assert.equal(contracts.services.hub.ready.path, '/ready');
   assert.ok(contracts.services.hub.ready.doesNotCheck.includes('Redis'));
 });
+
+test('ads stack production default is gateway_attested', () => {
+  const { doc } = load('deploy/stacks/80-ads.yml');
+  const mode = doc.services.ads.environment.ADS_RESEARCH_ACCEPTANCE_MODE;
+  assert.ok(mode, 'ADS_RESEARCH_ACCEPTANCE_MODE must be set');
+  assert.match(mode, /gateway_attested/, 'production default must be gateway_attested');
+});
+
+test('negative: ads with closed default is rejected', () => {
+  const { file, text, doc } = clone('deploy/stacks/80-ads.yml');
+  doc.services.ads.environment.ADS_RESEARCH_ACCEPTANCE_MODE = '${ADS_RESEARCH_ACCEPTANCE_MODE:-closed}';
+  const { violations } = checkStackDoc(doc, { file, text });
+  assert.ok(violations.some((v) => v.includes('ADS_RESEARCH_ACCEPTANCE_MODE') && v.includes('closed')));
+});
+
+test('negative: ads with shape default is rejected', () => {
+  const { file, text, doc } = clone('deploy/stacks/80-ads.yml');
+  doc.services.ads.environment.ADS_RESEARCH_ACCEPTANCE_MODE = '${ADS_RESEARCH_ACCEPTANCE_MODE:-shape}';
+  const { violations } = checkStackDoc(doc, { file, text });
+  assert.ok(violations.some((v) => v.includes('ADS_RESEARCH_ACCEPTANCE_MODE') && v.includes('shape')));
+});
+
+test('negative: ads with literal closed is rejected', () => {
+  const { file, text, doc } = clone('deploy/stacks/80-ads.yml');
+  doc.services.ads.environment.ADS_RESEARCH_ACCEPTANCE_MODE = 'closed';
+  const { violations } = checkStackDoc(doc, { file, text });
+  assert.ok(violations.some((v) => v.includes('ADS_RESEARCH_ACCEPTANCE_MODE') && v.includes('closed')));
+});
+
+test('negative: ads with literal shape is rejected', () => {
+  const { file, text, doc } = clone('deploy/stacks/80-ads.yml');
+  doc.services.ads.environment.ADS_RESEARCH_ACCEPTANCE_MODE = 'shape';
+  const { violations } = checkStackDoc(doc, { file, text });
+  assert.ok(violations.some((v) => v.includes('ADS_RESEARCH_ACCEPTANCE_MODE') && v.includes('shape')));
+});
