@@ -111,7 +111,9 @@ services:
     networks:
       - proba-network
     secrets:
-      - context_service_public_jwks
+      # Versioned external secret; mount under the same filename hub/audit use.
+      - source: context_service_public_jwks_v2
+        target: context_service_public_jwks
       - hub_assertion_public_jwks
     healthcheck:
       test:
@@ -253,7 +255,8 @@ volumes:
 secrets:
   memory_postgres_password:
     external: true
-  context_service_public_jwks:
+  # memory-api only. Hub/audit keep context_service_public_jwks for rollback.
+  context_service_public_jwks_v2:
     external: true
   hub_assertion_public_jwks:
     external: true

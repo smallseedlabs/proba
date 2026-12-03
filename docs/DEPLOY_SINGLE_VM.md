@@ -53,16 +53,18 @@ Generate Ed25519/RSA key pairs (the repos' `scripts/generate-service-keypair` he
 |---|---|
 | `hub-assertion.private.pem` | `hub_assertion_public_jwks` |
 | `hub-gateway.private.pem` | `hub_service_jwks` |
-| `context-service.private.pem` | `context_service_public_jwks` (also receives gateway-memory public JWK below) |
+| `context-service.private.pem` | source file `context_service_public_jwks` (also receives gateway-memory public JWK below); hub/audit mount the unversioned Docker secret, memory-api mounts a versioned `_vN` secret under the same target filename |
 | `gateway-llm.private.pem` | (public JWKS goes to the llm stack config) |
-| `gateway-memory.private.pem` | public JWK appended to `context_service_public_jwks` (kid `gateway-memory-1`) |
+| `gateway-memory.private.pem` | public JWK appended to source file `context_service_public_jwks` (kid `gateway-memory-1`) |
 | `ads-service.private.pem` | `ads_service_jwks` |
 
 `gateway_jwks` (used by Ads to verify the gateway) is the public JWKS of the key the gateway signs Ads calls with; follow the repos' key docs for the exact key.
 
 ### Gateway → memory-api service key (EdDSA)
 
-Production gateway (proba-llm-gateway) signs memory-api calls with an Ed25519 service JWT (`iss=proba-context`, `aud=proba-memory`, `sub=context-reader`). memory-api verifies that JWT against `CONTEXT_SERVICE_PUBLIC_KEY_FILE` (Docker secret `context_service_public_jwks`). Do **not** set `MEMORY_API_TOKEN`.
+Production gateway (proba-llm-gateway) signs memory-api calls with an Ed25519 service JWT (`iss=proba-context`, `aud=proba-memory`, `sub=context-reader`). memory-api verifies that JWT against `CONTEXT_SERVICE_PUBLIC_KEY_FILE` (`/run/secrets/context_service_public_jwks`). Do **not** set `MEMORY_API_TOKEN`.
+
+Swarm secrets are immutable. After keygen updates `/etc/proba/secret-src/context_service_public_jwks`, create a **versioned** Docker secret (`context_service_public_jwks_vN`) from that same source file and point **memory-api only** at it (same mount target/filename). Hub and audit-api intentionally stay on the old `context_service_public_jwks` for rollback. Keygen alone is not enough — always follow it with this rotation.
 
 Exact operator steps (idempotent; never prints private key material):
 
@@ -82,13 +84,19 @@ node deploy/scripts/generate-gateway-memory-keypair.mjs \
 sudo chown 1001:1001 "$PROBA_KEYS_DIR/gateway-memory.private.pem"
 sudo chmod 600 "$PROBA_KEYS_DIR/gateway-memory.private.pem"
 
-# 3) Recreate the Swarm secret from the updated JWKS (Swarm secrets are immutable).
-#    Services that mount context_service_public_jwks: hub (20-app), audit-api (30-audit), memory-api (40-memory).
-#    On a single-VM: remove those stacks (or scale down), then:
-docker secret rm context_service_public_jwks
-docker secret create context_service_public_jwks "$SECRETS_DIR/context_service_public_jwks"
+# 3) Versioned secret rotation (required after keygen). Create _vN from the same source
+#    file; do not rm the live secret while hub/audit still mount it.
+#    Production memory-api uses external secret context_service_public_jwks_v2
+#    (keys include bridge-key-1 and gateway-memory-1), mounted as target
+#    context_service_public_jwks so CONTEXT_SERVICE_PUBLIC_KEY_FILE stays the same path.
+#    Hub (20-app) and audit-api (30-audit) stay on context_service_public_jwks.
+docker secret create context_service_public_jwks_v2 "$SECRETS_DIR/context_service_public_jwks"
+# Keep context_service_public_jwks for hub/audit and rollback.
+# Later rotations: create context_service_public_jwks_v3 (next N), update 40-memory.yml
+# source to that name (same target), redeploy memory-api, keep the prior secret until cutover is stable.
 
 # 4) Redeploy memory then gateway (both already on external overlay proba-network).
+#    40-memory.yml: source context_service_public_jwks_v2 → target context_service_public_jwks.
 #    70-gateway.yml sets MEMORY_API_URL=http://memory-api:3200, KEY_ID=gateway-memory-1,
 #    and bind-mounts gateway-memory.private.pem — no MEMORY_API_TOKEN.
 ./deploy/scripts/rollout.sh --stacks memory,gateway   # dry-run; operator --apply on the VM
@@ -105,7 +113,7 @@ export REGISTRY=local VERSION=2026-12-01      # or push to your own registry; an
 ## 5. Secrets and environment
 
 1. Copy `deploy/operator.example.env` to an **untracked** `operator.env` (mode 600) and fill the blanks (Firebase ids, `HUB_ALLOWED_EMAILS`, `HUB_OPERATOR_EMAILS`, spend backstops, LLM/embedder settings). `ADS_*` spend backstops have no defaults: Ads refuses to start without them.
-2. Create Docker secrets from files in a mode-700 directory (names in `deploy/scripts/create-secrets.example.sh`; run it dry first). Values you must provide yourself: Postgres/Redis/ClickHouse passwords (URL-safe hex), `jwt_secret`, `hub-connections.key` (32 random bytes hex, bind-mounted from `/etc/proba/keys` mode 0600 uid 1001, NOT a Docker secret: the hub refuses a 0444 secret file; it encrypts stored platform tokens), `hub_meta_client_id`, `hub_meta_client_secret` (from the Meta app), `llm_api_key`, `ads_database_url`, `redis_url`, the JWKS files (including `context_service_public_jwks` after the gateway-memory append step above).
+2. Create Docker secrets from files in a mode-700 directory (names in `deploy/scripts/create-secrets.example.sh`; run it dry first). Values you must provide yourself: Postgres/Redis/ClickHouse passwords (URL-safe hex), `jwt_secret`, `hub-connections.key` (32 random bytes hex, bind-mounted from `/etc/proba/keys` mode 0600 uid 1001, NOT a Docker secret: the hub refuses a 0444 secret file; it encrypts stored platform tokens), `hub_meta_client_id`, `hub_meta_client_secret` (from the Meta app), `llm_api_key`, `ads_database_url`, `redis_url`, the JWKS files (including source file `context_service_public_jwks` after the gateway-memory append step above). Also create versioned `context_service_public_jwks_v2` from that same source file for memory-api; keep the unversioned secret for hub/audit and rollback.
 3. `set -a; . ./operator.env; set +a`
 
 Never paste secret values into chat, tickets or git. **Reset the Meta app secret that was exposed earlier** and use the new one here.
