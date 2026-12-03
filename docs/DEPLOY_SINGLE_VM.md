@@ -7,9 +7,11 @@ Last verified against the mains in [IMAGE_PROVENANCE.md](../deploy/IMAGE_PROVENA
 ## 0. What runs where
 
 ```
-Internet :80/:443 -> Caddy (deploy/edge, compose) -> hub:3000   (/v1/*, /health, /ready)
-                                                  -> web:8080   (everything else, incl. /marketing/<provider>/callback)
-                                                  -> static /privacy, /data-deletion
+Internet :80/:443 -> Caddy (deploy/edge, compose)
+  proba host:  hub:3000 (/v1/*, /health, /ready); web:8080; static /privacy, /data-deletion
+  portal host: portal:8080; audit-api via /api/*;
+               gateway:3700 ONLY via /gateway-admin/v1/admin/learning/*
+               (docs/GATEWAY_ADMIN_LEARNING.md — all other gateway routes stay private)
 overlay network `proba-network` (swarm stacks, no published ports):
   data (postgres, redis, clickhouse, anchor-db) · app (hub, web, context) · audit · memory
   llm · gateway · ads (+ ads-postgres) · portal (optional)

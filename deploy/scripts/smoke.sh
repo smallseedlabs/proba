@@ -26,5 +26,7 @@ if [ -n "$PORTAL_URL" ]; then
   PORTAL_URL="${PORTAL_URL%/}"
   check "portal UI"                 "$PORTAL_URL/"                                 200
   check "portal audit API gated"    "$PORTAL_URL/api/v1/events"                    401
+  # Narrow gateway admin learning path only (docs/GATEWAY_ADMIN_LEARNING.md). 401 = reachable + auth required.
+  check "gateway learning gated"    "$PORTAL_URL/gateway-admin/v1/admin/learning/needs" 401
 fi
 [ "$fail" = 0 ] && echo "smoke passed (read-only; service-level checks are in docs/DEPLOY_SINGLE_VM.md)" || { echo "smoke FAILED"; exit 1; }

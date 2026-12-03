@@ -7,6 +7,7 @@ Hardening in `deploy/` follows the **process contracts** on sibling mains (2026-
 - Overlay-only: **no published ports**. Swarm cannot bind to `127.0.0.1`; publishing would expose every node address (the failure mode called out in `proba-hub` README).
 - `NODE_ENV=production` on Hub, audit, memory, context, llm, gateway, ads.
 - No `DEV_LOGIN_ENABLED`, no `AUDIT_API_TOKEN_VERIFIER=static`, no `MEMORY_API_TOKEN_VERIFIER=static`, no `ALLOW_STUB_CONNECTOR`, no in-memory adapter flags, no `INGRESS_PUBLIC`, no `REDDIT_ADS_ENABLED`.
+- Gateway has no public Swarm ingress. The only sanctioned public path is Caddy on `PORTAL_DOMAIN`: `/gateway-admin/v1/admin/learning/*` → `gateway:3700/v1/admin/learning/*` (Firebase Bearer + `GATEWAY_ADMIN_EMAILS`). See [GATEWAY_ADMIN_LEARNING.md](GATEWAY_ADMIN_LEARNING.md).
 - Redis: ACL user, `default` off, `@dangerous` denied, AOF on, password from Docker secret (not argv).
 - ClickHouse: admin password only on `audit-migrate`; runtime uses `proba_consumer` / `proba_api`.
 - Audit anchors live in **anchor-db**, not ClickHouse (matches proba-audit `apps` profile).
@@ -26,7 +27,7 @@ CI: `scripts/check-stack-security.mjs` plus negative tests. The local-compose jo
 | `REDIS_PASSWORD` and secret `redis_password` | Hub/audit/memory/context interpolate `REDIS_URL` |
 | `CLICKHOUSE_*_PASSWORD`, `ANCHOR_HMAC_KEY` (≥32 chars), `ANCHOR_DB_PASSWORD` | Audit production guards |
 | `jwt_secret` | Hub refuses missing/dev JWT in production |
-| `FIREBASE_PROJECT_ID`, `AUDIT_API_ADMIN_EMAILS` | Sign-in / audit reads; empty allow-lists allow nobody |
+| `FIREBASE_PROJECT_ID`, `AUDIT_API_ADMIN_EMAILS`, `GATEWAY_ADMIN_EMAILS` | Sign-in / audit reads / gateway admin learning; empty allow-lists allow nobody |
 | `PUBLIC_HUB_URL`, `CORS_ORIGIN` | Browser calls; must be the operator TLS URL |
 | `PROBA_KEYS_DIR` PEMs mode 0600 | Hub assertion private key; gateway LLM + gateway-memory private keys |
 | Public JWKS secrets | Hub/context/audit/memory/gateway verify (`context_service_public_jwks` must include kid `gateway-memory-1` for gateway→memory) |
