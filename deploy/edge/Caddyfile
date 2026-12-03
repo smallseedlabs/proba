@@ -6,6 +6,10 @@
 #   /v1/*, /health, /ready   -> hub:3000 (REST + SSE, hub health)
 #   /privacy, /data-deletion -> static pages in /srv/site (edit contact details first)
 #   everything else          -> web:8080 (SPA, incl. /marketing/<provider>/callback)
+#
+# Portal host also exposes a narrow gateway admin learning path only:
+#   /gateway-admin/v1/admin/learning/* -> gateway:3700/v1/admin/learning/*
+# All other gateway routes stay overlay-only (no published ports, no INGRESS_PUBLIC).
 {
 	email {$ACME_EMAIL}
 }
@@ -22,6 +26,13 @@
 	}
 	handle_path /api/* {
 		reverse_proxy audit-api:3100
+	}
+	# ONLY /v1/admin/learning/* on the gateway. Strip /gateway-admin so the upstream path is
+	# /v1/admin/learning/.... Other /gateway-admin/* paths fall through to the Portal SPA.
+	@gateway_admin_learning path /gateway-admin/v1/admin/learning /gateway-admin/v1/admin/learning/*
+	handle @gateway_admin_learning {
+		uri strip_prefix /gateway-admin
+		reverse_proxy gateway:3700
 	}
 	handle {
 		reverse_proxy portal:8080

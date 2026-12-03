@@ -68,6 +68,11 @@ services:
       MEMORY_API_URL: ${MEMORY_API_URL:-http://memory-api:3200}
       MEMORY_API_SERVICE_PRIVATE_KEY_FILE: /run/proba/keys/gateway-memory.private.pem
       MEMORY_API_SERVICE_KEY_ID: ${MEMORY_API_SERVICE_KEY_ID:-gateway-memory-1}
+      # Firebase admin auth for /v1/admin/learning/* (and other /v1/admin/*). Empty project id
+      # leaves those routes unmounted / 503. Do NOT set INGRESS_PUBLIC=true (refused by process + CI).
+      # Public reachability is only the narrow Caddy path on PORTAL_DOMAIN (see deploy/edge/Caddyfile).
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:?set FIREBASE_PROJECT_ID}
+      GATEWAY_ADMIN_EMAILS: ${GATEWAY_ADMIN_EMAILS:?set GATEWAY_ADMIN_EMAILS}
       ANALYTICS_STORE_DIR: /app/data/analytics
     secrets:
       - hub_service_jwks

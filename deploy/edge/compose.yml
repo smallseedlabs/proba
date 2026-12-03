@@ -1,6 +1,7 @@
 # Caddy edge for the single-VM deploy. A plain compose service (NOT a swarm stack): Swarm stacks
 # in deploy/stacks publish no ports. This container attaches to the attachable `proba-network`
 # overlay created by proba-data and is the only thing that listens on the public interface.
+# Portal host also proxies /gateway-admin/v1/admin/learning/* to gateway:3700 (narrow allow only).
 #
 #   export PROBA_DOMAIN=proba.smallseedlabs.com ACME_EMAIL=you@example.com
 #   docker compose -f deploy/edge/compose.yml up -d     # operator only, after the app stack is up
