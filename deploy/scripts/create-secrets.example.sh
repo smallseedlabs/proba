@@ -35,7 +35,13 @@ info "Private PEMs are bind-mounted from PROBA_KEYS_DIR (chmod 600), not docker 
 info "  hub-assertion, hub-gateway, context-service, gateway-llm, gateway-memory, ads-service (.private.pem) and hub-connections.key (32 random bytes hex)"
 info "Gateway→memory Ed25519 (kid gateway-memory-1): run deploy/scripts/generate-gateway-memory-keypair.mjs"
 info "  private: \$PROBA_KEYS_DIR/gateway-memory.private.pem"
-info "  public JWK appended to \$SECRETS_DIR/context_service_public_jwks (memory-api CONTEXT_SERVICE_PUBLIC_KEY_FILE)"
+info "  public JWK appended to \$SECRETS_DIR/context_service_public_jwks"
+info "Versioned JWKS rotation (required after keygen; Swarm secrets are immutable):"
+info "  Create context_service_public_jwks_vN from the same source file (do not rm the live secret):"
+info "  docker secret create context_service_public_jwks_v2 \$SECRETS_DIR/context_service_public_jwks"
+info "  memory-api (40-memory.yml) mounts source=context_service_public_jwks_v2 target=context_service_public_jwks"
+info "  hub and audit-api stay on context_service_public_jwks for rollback"
+info "  Next rotation: create _v3 (or next N) from the updated source file, point memory-api at it, keep prior for rollback"
 
 if [ "$APPLY" != 1 ]; then
   info "dry-run complete"
