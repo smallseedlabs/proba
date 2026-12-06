@@ -24,6 +24,13 @@
 		Referrer-Policy "strict-origin-when-cross-origin"
 		-Server
 	}
+	# Gateway admin endpoints for Portal (learning & guardrails). Strip /api or /gateway-admin
+	# before forwarding to gateway:3700. All other /api/* paths go to audit-api:3100.
+	@gateway_admin_guardrails path /api/v1/admin/guardrails /gateway-admin/v1/admin/guardrails
+	handle @gateway_admin_guardrails {
+		rewrite * /v1/admin/guardrails
+		reverse_proxy gateway:3700
+	}
 	handle_path /api/* {
 		@cors_preflight method OPTIONS
 		handle @cors_preflight {
