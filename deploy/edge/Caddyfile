@@ -25,6 +25,20 @@
 		-Server
 	}
 	handle_path /api/* {
+		@cors_preflight method OPTIONS
+		handle @cors_preflight {
+			header {
+				Access-Control-Allow-Origin "https://{$PROBA_DOMAIN}"
+				Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+				Access-Control-Allow-Headers "Authorization, Content-Type"
+				Access-Control-Max-Age "86400"
+			}
+			respond 204
+		}
+		header {
+			Access-Control-Allow-Origin "https://{$PROBA_DOMAIN}"
+			Vary "Origin"
+		}
 		reverse_proxy audit-api:3100
 	}
 	# ONLY /v1/admin/learning/* on the gateway. Strip /gateway-admin so the upstream path is
